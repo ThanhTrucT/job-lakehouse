@@ -1,0 +1,42 @@
+services:
+  # Container phụ: chạy 1 lần để cấp quyền thư mục cho user 10001 mà RustFS dùng
+  storage-permission:
+    image: alpine:3.24
+    network_mode: none
+    volumes:
+      - storage_data:/data
+      - storage_logs:/logs
+    command: ["sh", "-c", "chown -R 10001:10001 /data /logs"]
+    restart: "no"
+
+  storage:
+    image: rustfs/rustfs:1.0.7
+    container_name: storage
+    depends_on:
+      storage-permission:
+        condition: service_completed_successfully
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY}
+      RUSTFS_OBS_LOG_DIRECTORY: /logs
+    ports:
+      - "9000:9000"   # S3 API: Python, Spark gọi vào đây
+      - "9001:9001"   # giao diện web
+    volumes:
+      - storage_data:/data
+      - storage_logs:/logs
+    healthcheck:
+      test: ["CMD", "sh", "-c", "curl -fsS http://127.0.0.1:9000/health/ready || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+
+volumes:
+  storage_data:
+  storage_logs:
