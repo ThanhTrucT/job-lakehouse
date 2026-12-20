@@ -13,3 +13,4 @@ wheels/
 data/
 .env
 *.log
+.ipynb_checkpoints/

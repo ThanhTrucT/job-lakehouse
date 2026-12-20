@@ -1,12 +1,15 @@
 services:
-  # Container phụ: chạy 1 lần để cấp quyền thư mục cho user 10001 mà RustFS dùng
+  # Container phụ: chạy 1 lần để cấp quyền thư mục
+  #  - /data, /logs cho user 10001 (RustFS)
+  #  - /ivy cho user 1000 (jovyan, user trong container Jupyter)
   storage-permission:
     image: alpine:3.24
     network_mode: none
     volumes:
       - storage_data:/data
       - storage_logs:/logs
-    command: ["sh", "-c", "chown -R 10001:10001 /data /logs"]
+      - ivy_cache:/ivy
+    command: ["sh", "-c", "chown -R 10001:10001 /data /logs && chown -R 1000:100 /ivy"]
     restart: "no"
 
   storage:
@@ -24,8 +27,8 @@ services:
       RUSTFS_SECRET_KEY: ${S3_SECRET_KEY}
       RUSTFS_OBS_LOG_DIRECTORY: /logs
     ports:
-      - "9000:9000"   # S3 API: Python, Spark gọi vào đây
-      - "9001:9001"   # giao diện web
+      - "9000:9000"
+      - "9001:9001"
     volumes:
       - storage_data:/data
       - storage_logs:/logs
@@ -37,6 +40,27 @@ services:
       start_period: 40s
     restart: unless-stopped
 
+  spark:
+    image: quay.io/jupyter/pyspark-notebook:spark-4.3.0
+    container_name: spark
+    depends_on:
+      storage:
+        condition: service_healthy
+    environment:
+      S3_ENDPOINT: http://storage:9000        # gọi bằng TÊN service, không phải localhost
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_BUCKET: ${S3_BUCKET}
+      JUPYTER_TOKEN: ${JUPYTER_TOKEN}
+    ports:
+      - "8888:8888"   # Jupyter
+      - "4040:4040"   # Spark UI (chỉ có khi đang có SparkSession)
+    volumes:
+      - .:/home/jovyan/work/job-lakehouse     # thư mục dự án → trong container
+      - ivy_cache:/home/jovyan/.ivy2          # jar đã tải, giữ lại giữa các lần chạy
+    restart: unless-stopped
+
 volumes:
   storage_data:
   storage_logs:
+  ivy_cache:
