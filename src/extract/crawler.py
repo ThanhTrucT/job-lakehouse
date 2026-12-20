@@ -119,9 +119,9 @@ def fetch(url: str, retries: int = 3) -> str:
     raise RuntimeError(f"Không tải được {url}")
 
 
-def text_or_none(card, selector: str):
+def text_or_none(card, selector: str, sep: str = " "):
     el = card.select_one(selector)
-    return el.get_text(" ", strip=True) if el else None
+    return el.get_text(sep, strip=True) if el else None
 
 
 def parse_list_page(html: str, page_url: str, crawled_at: str) -> list[dict]:
@@ -137,7 +137,7 @@ def parse_list_page(html: str, page_url: str, crawled_at: str) -> list[dict]:
             "title": text_or_none(card, SELECTORS["title"]) or "",
             "company": text_or_none(card, SELECTORS["company"]),
             "salary_raw": text_or_none(card, SELECTORS["salary"]),
-            "location_raw": text_or_none(card, SELECTORS["location"]),
+            "location_raw": text_or_none(card, SELECTORS["location"], sep=" | "),
             "crawled_at": crawled_at,
         })
     return records
