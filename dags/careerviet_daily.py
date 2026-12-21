@@ -1,4 +1,4 @@
-"""Pipeline hằng ngày: crawl CareerViet → upload landing → Bronze → Silver → Gold."""
+"""Pipeline hằng ngày: crawl CareerViet → upload landing → Bronze → Silver → Gold → Postgres (dashboard)."""
 from datetime import timedelta
 
 import pendulum
@@ -42,12 +42,18 @@ def careerviet_daily():
         return ingest_date
 
     @task
-    def gold(ingest_date: str) -> None:
+    def gold(ingest_date: str) -> str:
         from src.orchestration.spark_exec import run_in_spark
         run_in_spark("src.transform.gold_jobs")
+        return ingest_date
+
+    @task
+    def export_postgres(ingest_date: str) -> None:
+        from src.orchestration.spark_exec import run_in_spark
+        run_in_spark("src.serve.export_gold_to_postgres")
 
     # Nối thứ tự: đầu ra của task trước là đầu vào của task sau
-    gold(silver(bronze(upload(crawl()))))
+    export_postgres(gold(silver(bronze(upload(crawl())))))
 
 
 careerviet_daily()

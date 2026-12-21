@@ -29,7 +29,17 @@ x-airflow-common: &airflow-common
     - /var/run/docker.sock:/var/run/docker.sock                # để gọi container spark
 
 
-
+x-superset-common: &superset-common
+  build: ./superset
+  image: job-lakehouse/superset:6.1.0
+  environment:
+    SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY}
+    SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD}
+    SUPERSET_CONFIG_PATH: /app/pythonpath/superset_config.py
+    POSTGRES_USER: ${POSTGRES_USER}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+  volumes:
+    - ./superset/superset_config.py:/app/pythonpath/superset_config.py:ro
 
 
 
@@ -129,9 +139,10 @@ services:
         with psycopg.connect(host="postgres", user=os.environ["POSTGRES_USER"],
                              password=os.environ["POSTGRES_PASSWORD"],
                              dbname=os.environ["POSTGRES_DB"], autocommit=True) as conn:
-            if not conn.execute("SELECT 1 FROM pg_database WHERE datname = 'airflow'").fetchone():
-                conn.execute("CREATE DATABASE airflow")
-                print("Đã tạo database airflow")
+            for db in ["airflow", "analytics", "superset"]:
+                if not conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", (db,)).fetchone():
+                    conn.execute(f"CREATE DATABASE {db}")
+                    print(f"Đã tạo database {db}")
         PY
         chown -R 50000:0 /opt/airflow/logs
         exec /entrypoint airflow db migrate
@@ -185,7 +196,30 @@ services:
       airflow-init:
         condition: service_completed_successfully
     restart: unless-stopped
+  superset-init:
+    <<: *superset-common
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        set -e
+        superset db upgrade
+        superset fab create-admin --username admin --firstname Admin --lastname User \
+          --email admin@example.com --password "$$SUPERSET_ADMIN_PASSWORD" || true
+        superset init
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    restart: "no"
 
+  superset:
+    <<: *superset-common
+    ports:
+      - "127.0.0.1:8088:8088"
+    depends_on:
+      superset-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
 volumes:
   storage_data:
   storage_logs:
