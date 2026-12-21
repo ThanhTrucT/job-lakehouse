@@ -52,7 +52,7 @@ tools/probe_page.py            # check if a page is static or dynamic
 ## Roadmap
 
 - [x] Stage 1: crawler + schema validation
-- [ ] Stage 2: MinIO (object storage) as landing zone
-- [ ] Stage 3–5: Spark + Iceberg (Bronze / Silver / Gold)
-- [ ] Stage 6: Airflow orchestration
-- [ ] Stage 7: PostgreSQL + Superset dashboard
+- [x] Stage 2: MinIO (object storage) as landing zone
+- [x] Stage 3–5: Spark + Iceberg (Bronze / Silver / Gold)
+- [x] Stage 6: Airflow orchestration
+- [x] Stage 7: PostgreSQL + Superset dashboard
