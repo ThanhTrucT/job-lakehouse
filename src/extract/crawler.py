@@ -150,15 +150,15 @@ def write_jsonl(path: Path, rows: list[dict]) -> None:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-def main() -> None:
+def main() -> str:
+    """Crawl và ghi landing. Trả về ingest_date để các bước sau dùng. Lỗi thì raise (Airflow sẽ biết và retry)."""
     now = datetime.now(timezone.utc)
     crawled_at = now.isoformat(timespec="seconds")
     ingest_date = now.strftime("%Y-%m-%d")
 
     first_url = LIST_URL.format(page=1)
     if not allowed_by_robots(first_url):
-        log.error("robots.txt không cho phép crawl %s. Hãy chọn nguồn khác.", first_url)
-        return
+        raise RuntimeError(f"robots.txt không cho phép crawl {first_url}")
 
     all_records = []
     for page in range(1, MAX_PAGES + 1):
@@ -174,12 +174,14 @@ def main() -> None:
 
     valid, invalid = split_valid_invalid(all_records)
     partition = f"{SOURCE}/ingest_date={ingest_date}"
-    write_jsonl(PROJECT_ROOT / "data" / "landing" / partition / "jobs.jsonl", valid)
     if invalid:
         write_jsonl(PROJECT_ROOT / "data" / "quarantine" / partition / "bad.jsonl", invalid)
+    if not valid:
+        raise RuntimeError("Không có bản ghi hợp lệ nào, KHÔNG ghi đè landing")
+    write_jsonl(PROJECT_ROOT / "data" / "landing" / partition / "jobs.jsonl", valid)
 
     log.info("Tổng: %d | Hợp lệ: %d | Lỗi: %d", len(all_records), len(valid), len(invalid))
-
+    return ingest_date
 
 if __name__ == "__main__":
     main()
